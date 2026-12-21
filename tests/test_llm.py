@@ -80,7 +80,7 @@ def rate_limit_error(msg="Please try again in 6s."):
 def test_retry_after_parsing():
     assert llm._retry_after(rate_limit_error("try again in 6s")) == 6.5
     assert llm._retry_after(rate_limit_error("try again in 20.5s")) == 21.0
-    assert llm._retry_after(rate_limit_error("try again in 1m3.5s")) == 60.0  # capped
+    assert llm._retry_after(rate_limit_error("try again in 14m24s")) == 864.5
     assert llm._retry_after(rate_limit_error("no hint")) == 5.0
 
 
@@ -105,3 +105,33 @@ def test_rate_limit_gives_up(monkeypatch):
     monkeypatch.setattr(llm.litellm, "completion", fake_completion(exc=rate_limit_error()))
     with pytest.raises(LLMError, match="LLM call failed"):
         llm.call_json("p", Reply, model="m")
+
+
+def test_daily_limit_fails_fast(monkeypatch):
+    sleeps, calls = [], {"n": 0}
+    monkeypatch.setattr(llm.time, "sleep", sleeps.append)
+
+    def completion(**kwargs):
+        calls["n"] += 1
+        raise rate_limit_error("requests per day. Please try again in 14m24s.")
+
+    monkeypatch.setattr(llm.litellm, "completion", completion)
+    with pytest.raises(LLMError, match="per day"):
+        llm.call_json("p", Reply, model="m")
+    assert calls["n"] == 1 and sleeps == []
+
+
+def test_min_interval_spaces_calls(monkeypatch):
+    sleeps = []
+    clock = {"t": 100.0}
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(llm.time, "sleep", lambda s: (sleeps.append(round(s, 3)), clock.__setitem__("t", clock["t"] + s)))
+    monkeypatch.setattr(llm, "_last_call", 0.0)
+    llm.set_min_interval(6.0)
+    try:
+        llm._throttle()          # first call: last_call far in the past, no wait
+        clock["t"] += 2.0
+        llm._throttle()          # 2s later: must wait 4s
+    finally:
+        llm.set_min_interval(0)
+    assert sleeps == [4.0]

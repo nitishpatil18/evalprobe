@@ -1,6 +1,7 @@
 """LLM call wrapper with reliable JSON parsing."""
 import json
 import re
+import threading
 import time
 from typing import Type, TypeVar
 import litellm
@@ -43,28 +44,56 @@ def _extract_json(content: str):
 
 
 def _retry_after(err: Exception) -> float:
-    """Seconds to wait after a rate limit error.
-
-    Providers usually say "try again in 6s" or "try again in 1m3.5s" in the
-    message. Falls back to 5s when no hint is present. Capped at 60s.
-    """
+    """Seconds the provider asks us to wait, from "try again in 6s" or
+    "try again in 14m24s" in the error message. 5s when there is no hint."""
     m = re.search(r"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s", str(err))
     if not m:
         return 5.0
-    wait = int(m.group(1) or 0) * 60 + float(m.group(2))
-    return min(wait + 0.5, MAX_RATE_LIMIT_WAIT)
+    return int(m.group(1) or 0) * 60 + float(m.group(2)) + 0.5
+
+
+_throttle_lock = threading.Lock()
+_min_interval = 0.0
+_last_call = 0.0
+
+
+def set_min_interval(seconds: float) -> None:
+    """Space LLM calls at least this many seconds apart (across threads).
+
+    Use it to stay under a provider's requests-per-minute limit instead of
+    hitting it and waiting. 0 turns it off.
+    """
+    global _min_interval
+    _min_interval = max(0.0, float(seconds))
+
+
+def _throttle() -> None:
+    global _last_call
+    if _min_interval <= 0:
+        return
+    with _throttle_lock:
+        wait = _last_call + _min_interval - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call = time.monotonic()
 
 
 def _completion_with_rate_limit_wait(**kwargs):
-    """litellm.completion, waiting out rate limits for as long as the
-    provider asks (up to RATE_LIMIT_ATTEMPTS times)."""
+    """litellm.completion, waiting out short rate limits (per minute).
+
+    A limit that needs more than MAX_RATE_LIMIT_WAIT seconds to clear (a
+    daily quota, say) is raised at once. Retrying it would only burn
+    requests.
+    """
     for attempt in range(RATE_LIMIT_ATTEMPTS):
+        _throttle()
         try:
             return litellm.completion(**kwargs)
         except litellm.RateLimitError as e:
-            if attempt == RATE_LIMIT_ATTEMPTS - 1:
+            wait = _retry_after(e)
+            if attempt == RATE_LIMIT_ATTEMPTS - 1 or wait > MAX_RATE_LIMIT_WAIT:
                 raise
-            time.sleep(_retry_after(e))
+            time.sleep(wait)
 
 
 def call_json(

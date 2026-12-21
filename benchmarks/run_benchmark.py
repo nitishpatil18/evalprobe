@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from evalprobe import EvalSample, evaluate_many
+from evalprobe import EvalSample, evaluate_many, set_min_interval
 
 HERE = Path(__file__).resolve().parent
 THRESHOLDS = {
@@ -63,10 +63,13 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default="gpt-4o-mini")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--rpm", type=float, default=0, help="max LLM requests per minute (0 = no limit). use it to stay under a provider limit")
     ap.add_argument("--cases", type=Path, default=HERE / "cases.jsonl")
     ap.add_argument("--output", type=Path, default=None, help="where to write per-case results (json)")
     args = ap.parse_args(argv)
 
+    if args.rpm > 0:
+        set_min_interval(60.0 / args.rpm)
     cases = load_cases(args.cases)
     per_case = []
     summaries = {}
@@ -77,7 +80,18 @@ def main(argv=None) -> int:
             for c in subset
         ]
         print(f"running {metric}: {len(samples)} cases on {args.model} ...", flush=True)
-        results = evaluate_many(samples, metrics=[metric], model=args.model, workers=args.workers)
+        done = []
+
+        def progress(i, res, metric=metric, total=len(samples), done=done):
+            done.append(i)
+            state = "ok"
+            if res.error:
+                i = res.error.find("message")
+                state = "failed: " + res.error[i if i != -1 else 0:][:300].replace("\n", " ")
+            print(f"  {metric}: {len(done)}/{total} ({state})", flush=True)
+
+        results = evaluate_many(samples, metrics=[metric], model=args.model,
+                                workers=args.workers, on_result=progress)
         rows = []
         for c, res in zip(subset, results):
             score = res.scores[0].score if (res.scores and not res.error) else None

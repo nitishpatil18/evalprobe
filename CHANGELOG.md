@@ -13,6 +13,7 @@ changed
 - the CLI writes failed samples to the output with their error, rejects unknown `--metrics` names cleanly, and summarises skipped and failed samples
 
 added
+- `set_min_interval(seconds)` spaces LLM calls to stay under a provider requests-per-minute limit. daily quota errors now fail fast instead of retrying
 - `evaluate_many()` and `evalprobe eval --workers N` for parallel evaluation
 - `benchmarks/`: 52 hand-labelled cases and a runner reporting AUROC and accuracy per metric
 - tests for the metric math with a mocked LLM

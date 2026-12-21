@@ -4,7 +4,7 @@ from .evaluate import evaluate, evaluate_many
 from .metrics.faithfulness import faithfulness
 from .metrics.relevancy import answer_relevancy
 from .metrics.correctness import answer_correctness
-from .llm import LLMError, DEFAULT_MODEL
+from .llm import LLMError, DEFAULT_MODEL, set_min_interval
 
 __version__ = "0.2.0"
 
@@ -19,4 +19,5 @@ __all__ = [
     "MetricScore",
     "LLMError",
     "DEFAULT_MODEL",
+    "set_min_interval",
 ]
