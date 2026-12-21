@@ -7,7 +7,7 @@
 
 **Lightweight, reliable RAG evaluation for solo AI builders.** Faithfulness, relevancy, and correctness in 5 lines. Works with any LLM via [litellm](https://github.com/BerriAI/litellm).
 
-[**Try it in your browser →**](https://huggingface.co/spaces/nitishpatil18/evalprobe-demo)
+[**Try it in your browser**](https://huggingface.co/spaces/nitishpatil18/evalprobe-demo)
 
 evalprobe is a small RAG evaluation library: two runtime dependencies, any LLM provider, and clear errors when something goes wrong.
 
@@ -35,10 +35,13 @@ for s in result.scores:
     print(f"{s.name}: {s.score:.2f}")
 ```
 
-Output:
+Example output (exact numbers vary with the judge model):
+
+```text
 faithfulness: 0.50
 answer_relevancy: 1.00
 answer_correctness: 0.67
+```
 
 The height claim got flagged as unfaithful because the context didn't mention it. That's the whole point.
 
@@ -78,9 +81,9 @@ You get a per-metric mean summary on stderr and full per-sample results in `resu
 
 ## The metrics
 
-- **faithfulness** — fraction of answer claims actually supported by the retrieved contexts. Catches hallucinations.
-- **answer_relevancy** — how directly the answer addresses the question. Catches evasive or off-topic answers.
-- **answer_correctness** — F1 score of facts in the answer vs. ground truth. Catches factual errors. Requires `ground_truth`.
+- **faithfulness**: fraction of answer claims actually supported by the retrieved contexts. Catches hallucinations.
+- **answer_relevancy**: how directly the answer addresses the question. Catches evasive or off-topic answers.
+- **answer_correctness**: F1 score of facts in the answer vs. ground truth. Catches factual errors. Requires `ground_truth`.
 
 All three return scores in `[0.0, 1.0]`. Higher is better.
 

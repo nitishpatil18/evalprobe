@@ -3,7 +3,8 @@ name = "evalprobe"
 version = "0.2.0"
 description = "Lightweight, reliable RAG evaluation for solo AI builders. Faithfulness, relevancy, correctness in 5 lines."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Nitish Patil", email = "patilnitish444@gmail.com" }
 ]
@@ -12,7 +13,6 @@ keywords = ["rag", "evaluation", "llm", "ai", "metrics", "faithfulness", "releva
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
