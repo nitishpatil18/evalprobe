@@ -9,7 +9,7 @@ breaking
 
 changed
 - `answer_relevancy` makes one LLM call instead of two. the reverse questions it generated never affected the score. `n_questions` is deprecated and ignored
-- LLM calls retry on transient errors, drop parameters a provider does not support, and parse JSON wrapped in code fences or prose
+- LLM calls retry on transient errors, wait out provider rate limits (using the "try again in Ns" hint), drop parameters a provider does not support, and parse JSON wrapped in code fences or prose
 - the CLI writes failed samples to the output with their error, rejects unknown `--metrics` names cleanly, and summarises skipped and failed samples
 
 added

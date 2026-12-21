@@ -71,3 +71,37 @@ def test_call_requests_retries_and_drops_unsupported_params(monkeypatch):
     assert seen["num_retries"] == llm.DEFAULT_RETRIES >= 1
     assert seen["drop_params"] is True
     assert seen["temperature"] == 0.0
+
+
+def rate_limit_error(msg="Please try again in 6s."):
+    return llm.litellm.RateLimitError(message=msg, llm_provider="groq", model="m")
+
+
+def test_retry_after_parsing():
+    assert llm._retry_after(rate_limit_error("try again in 6s")) == 6.5
+    assert llm._retry_after(rate_limit_error("try again in 20.5s")) == 21.0
+    assert llm._retry_after(rate_limit_error("try again in 1m3.5s")) == 60.0  # capped
+    assert llm._retry_after(rate_limit_error("no hint")) == 5.0
+
+
+def test_rate_limit_is_waited_out(monkeypatch):
+    sleeps, calls = [], {"n": 0}
+    monkeypatch.setattr(llm.time, "sleep", sleeps.append)
+
+    def completion(**kwargs):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise rate_limit_error()
+        msg = SimpleNamespace(content='{"answer": "ok"}')
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+    monkeypatch.setattr(llm.litellm, "completion", completion)
+    assert llm.call_json("p", Reply, model="m").answer == "ok"
+    assert calls["n"] == 3 and sleeps == [6.5, 6.5]
+
+
+def test_rate_limit_gives_up(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm.litellm, "completion", fake_completion(exc=rate_limit_error()))
+    with pytest.raises(LLMError, match="LLM call failed"):
+        llm.call_json("p", Reply, model="m")

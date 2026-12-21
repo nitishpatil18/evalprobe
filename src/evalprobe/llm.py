@@ -1,5 +1,7 @@
 """LLM call wrapper with reliable JSON parsing."""
 import json
+import re
+import time
 from typing import Type, TypeVar
 import litellm
 from pydantic import BaseModel
@@ -8,6 +10,8 @@ T = TypeVar("T", bound=BaseModel)
 
 DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_RETRIES = 3
+RATE_LIMIT_ATTEMPTS = 8
+MAX_RATE_LIMIT_WAIT = 60.0
 
 
 class LLMError(Exception):
@@ -38,6 +42,31 @@ def _extract_json(content: str):
         raise
 
 
+def _retry_after(err: Exception) -> float:
+    """Seconds to wait after a rate limit error.
+
+    Providers usually say "try again in 6s" or "try again in 1m3.5s" in the
+    message. Falls back to 5s when no hint is present. Capped at 60s.
+    """
+    m = re.search(r"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s", str(err))
+    if not m:
+        return 5.0
+    wait = int(m.group(1) or 0) * 60 + float(m.group(2))
+    return min(wait + 0.5, MAX_RATE_LIMIT_WAIT)
+
+
+def _completion_with_rate_limit_wait(**kwargs):
+    """litellm.completion, waiting out rate limits for as long as the
+    provider asks (up to RATE_LIMIT_ATTEMPTS times)."""
+    for attempt in range(RATE_LIMIT_ATTEMPTS):
+        try:
+            return litellm.completion(**kwargs)
+        except litellm.RateLimitError as e:
+            if attempt == RATE_LIMIT_ATTEMPTS - 1:
+                raise
+            time.sleep(_retry_after(e))
+
+
 def call_json(
     prompt: str,
     schema: Type[T],
@@ -49,10 +78,10 @@ def call_json(
     Asks for JSON mode and silently drops it for providers that do not
     support it (the prompts also demand JSON, and parsing tolerates code
     fences and surrounding prose). Transient API errors such as rate limits
-    are retried. Raises LLMError with a clear message on failure.
+    are retried and rate limits are waited out. Raises LLMError with a clear message on failure.
     """
     try:
-        response = litellm.completion(
+        response = _completion_with_rate_limit_wait(
             model=model,
             messages=[{"role": "user", "content": prompt}],
             temperature=temperature,
