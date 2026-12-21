@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from .evaluate import evaluate, METRIC_REGISTRY
+from .evaluate import evaluate_many, METRIC_REGISTRY
 from .types import EvalResult, EvalSample
 from .llm import DEFAULT_MODEL, LLMError
 
@@ -79,6 +79,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
 
+    eval_p.add_argument(
+        "-w", "--workers",
+        type=int,
+        default=1,
+        help="Samples to evaluate in parallel (default: 1). Mind rate limits.",
+    )
+
     sub.add_parser("metrics", help="List available metrics.")
 
     args = parser.parse_args(argv)
@@ -119,6 +126,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
 
+        if args.workers < 1:
+            print("Error: --workers must be at least 1.", file=sys.stderr)
+            return 1
+
         out_handle = (
             args.output.open("w", encoding="utf-8")
             if args.output
@@ -128,32 +139,32 @@ def main(argv: list[str] | None = None) -> int:
         all_scores: dict[str, list[float]] = {}
         skipped: dict[str, int] = {}
         failed = 0
-        try:
-            for i, sample in enumerate(samples, start=1):
-                print(f"[{i}/{len(samples)}] evaluating...", file=sys.stderr)
-                try:
-                    result = evaluate(
-                        sample, metrics=metric_names, model=args.model
-                    )
-                except LLMError as e:
-                    print(f"  LLM error: {e}", file=sys.stderr)
-                    failed += 1
-                    result = EvalResult(sample=sample, scores=[], error=str(e))
-                    out_handle.write(result.model_dump_json() + "\n")
-                    out_handle.flush()
+
+        def handle(i: int, result: EvalResult) -> None:
+            nonlocal failed
+            print(f"[{i + 1}/{len(samples)}]", file=sys.stderr)
+            if result.error:
+                failed += 1
+                print(f"  LLM error: {result.error}", file=sys.stderr)
+            for s in result.scores:
+                if s.score is None:
+                    skipped[s.name] = skipped.get(s.name, 0) + 1
+                    reason = s.details.get("error", "not computable")
+                    print(f"  {s.name}: n/a ({reason})", file=sys.stderr)
                     continue
+                all_scores.setdefault(s.name, []).append(s.score)
+                print(f"  {s.name}: {s.score:.3f}", file=sys.stderr)
+            out_handle.write(result.model_dump_json() + "\n")
+            out_handle.flush()
 
-                for s in result.scores:
-                    if s.score is None:
-                        skipped[s.name] = skipped.get(s.name, 0) + 1
-                        reason = s.details.get("error", "not computable")
-                        print(f"  {s.name}: n/a ({reason})", file=sys.stderr)
-                        continue
-                    all_scores.setdefault(s.name, []).append(s.score)
-                    print(f"  {s.name}: {s.score:.3f}", file=sys.stderr)
-
-                out_handle.write(result.model_dump_json() + "\n")
-                out_handle.flush()
+        try:
+            evaluate_many(
+                samples,
+                metrics=metric_names,
+                model=args.model,
+                workers=args.workers,
+                on_result=handle,
+            )
         finally:
             if args.output:
                 out_handle.close()

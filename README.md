@@ -1,7 +1,5 @@
 # evalprobe
 
-# evalprobe
-
 [![Demo](https://img.shields.io/badge/demo-Hugging%20Face-yellow)](https://huggingface.co/spaces/nitishpatil18/evalprobe-demo)
 [![PyPI](https://img.shields.io/pypi/v/evalprobe)](https://pypi.org/project/evalprobe/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -11,7 +9,7 @@
 
 [**Try it in your browser →**](https://huggingface.co/spaces/nitishpatil18/evalprobe-demo)
 
-Other RAG eval libraries are heavy, brittle, or focused on enterprise. evalprobe is the smallest thing that actually works.
+evalprobe is a small RAG evaluation library: two runtime dependencies, any LLM provider, and clear errors when something goes wrong.
 
 ## Install
 
@@ -44,6 +42,18 @@ answer_correctness: 0.67
 
 The height claim got flagged as unfaithful because the context didn't mention it. That's the whole point.
 
+## Many samples
+
+```python
+from evalprobe import evaluate_many
+
+results = evaluate_many(samples, model="gpt-4o-mini", workers=4)
+for r in results:
+    print(r.error or [(m.name, m.score) for m in r.scores])
+```
+
+Results come back in input order. A sample whose LLM calls fail (after retries) has `error` set and no scores, so one bad sample never loses the batch.
+
 ## CLI
 
 Evaluate a JSONL file of samples and write results:
@@ -53,8 +63,11 @@ export OPENAI_API_KEY=sk-...
 
 evalprobe eval samples.jsonl \
   --model gpt-4o-mini \
+  --workers 4 \
   --output results.jsonl
 ```
+
+`--workers N` evaluates N samples at once (default 1). Mind your provider's rate limits.
 
 Each line of `samples.jsonl` is one sample:
 ```json
@@ -88,17 +101,15 @@ Set the corresponding `OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, etc
 
 ## Why evalprobe
 
-| | evalprobe | ragas | langsmith |
-|---|---|---|---|
-| Install size | small | heavy | heavy |
-| LLM provider | any (litellm) | partial | partial |
-| Errors | clear messages | sometimes silent | n/a |
-| Hosted dashboard | _coming_ | no | yes (paid) |
-| Built for | solo devs | research/teams | enterprise |
+- two runtime dependencies: `litellm` and `pydantic`
+- any provider litellm supports, with retries and clear `LLMError` messages
+- typed results, and a `None` score (never a fake `0.0`) when a metric can't be computed
+- a CLI that records failed samples instead of dropping them
+- a small [hand-labelled benchmark](benchmarks/) so you can check the metrics against a human, or run it with your own judge model
 
 ## Status
 
-Pre-alpha. Things will change. Star to follow.
+Alpha. The API may still change.
 
 ## License
 

@@ -73,3 +73,59 @@ def test_explicit_correctness_without_ground_truth_is_none():
     )
     assert len(result.scores) == 1
     assert result.scores[0].score is None
+
+
+# ---- evaluate_many ----
+
+import importlib
+import threading
+
+from evalprobe import EvalResult, LLMError, MetricScore, evaluate_many
+
+_eval_mod = importlib.import_module("evalprobe.evaluate")
+
+
+def _samples(n):
+    return [EvalSample(question=f"q{i}", answer="a") for i in range(n)]
+
+
+def test_evaluate_many_preserves_order_and_calls_back(monkeypatch):
+    def fake(sample, metrics=None, model=None):
+        return EvalResult(sample=sample, scores=[MetricScore(name="m", score=1.0)])
+
+    monkeypatch.setattr(_eval_mod, "evaluate", fake)
+    seen = []
+    results = evaluate_many(_samples(5), workers=3, on_result=lambda i, r: seen.append(i))
+    assert [r.sample.question for r in results] == [f"q{i}" for i in range(5)]
+    assert seen == [0, 1, 2, 3, 4]
+
+
+def test_evaluate_many_captures_llm_errors(monkeypatch):
+    def fake(sample, metrics=None, model=None):
+        if sample.question == "q1":
+            raise LLMError("boom")
+        return EvalResult(sample=sample, scores=[MetricScore(name="m", score=1.0)])
+
+    monkeypatch.setattr(_eval_mod, "evaluate", fake)
+    for workers in (1, 3):
+        results = evaluate_many(_samples(3), workers=workers)
+        assert [r.error for r in results] == [None, "boom", None]
+        assert results[1].scores == []
+
+
+def test_evaluate_many_really_runs_in_parallel(monkeypatch):
+    # all 4 calls must be in flight at once for the barrier to release
+    barrier = threading.Barrier(4, timeout=5)
+
+    def fake(sample, metrics=None, model=None):
+        barrier.wait()
+        return EvalResult(sample=sample, scores=[])
+
+    monkeypatch.setattr(_eval_mod, "evaluate", fake)
+    results = evaluate_many(_samples(4), workers=4)
+    assert len(results) == 4 and all(r.error is None for r in results)
+
+
+def test_evaluate_many_rejects_bad_workers():
+    with pytest.raises(ValueError, match="workers"):
+        evaluate_many(_samples(1), workers=0)

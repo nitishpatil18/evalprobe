@@ -1,4 +1,5 @@
 """Tests for the CLI argument parsing and file loading. No LLM calls."""
+import importlib
 import json
 import pytest
 from evalprobe.cli import _load_samples, main
@@ -68,7 +69,7 @@ def test_cli_skips_none_scores_in_means(tmp_path, capsys, monkeypatch):
             MetricScore(name="answer_correctness", details={"error": "no ground_truth"}),
         ])
 
-    monkeypatch.setattr(cli, "evaluate", fake_evaluate)
+    monkeypatch.setattr(importlib.import_module("evalprobe.evaluate"), "evaluate", fake_evaluate)
     rc = cli.main(["eval", str(inp), "-o", str(out)])
     err = capsys.readouterr().err
     assert rc == 0
@@ -95,7 +96,7 @@ def test_cli_writes_failed_samples_and_exits_2(tmp_path, capsys, monkeypatch):
             raise LLMError("rate limited after retries")
         return EvalResult(sample=sample, scores=[MetricScore(name="faithfulness", score=1.0)])
 
-    monkeypatch.setattr(cli, "evaluate", fake_evaluate)
+    monkeypatch.setattr(importlib.import_module("evalprobe.evaluate"), "evaluate", fake_evaluate)
     rc = cli.main(["eval", str(inp), "-o", str(out)])
     err = capsys.readouterr().err
     rows = [json.loads(line) for line in out.read_text().splitlines()]
@@ -114,3 +115,26 @@ def test_cli_unknown_metric_is_a_clean_error(tmp_path, capsys):
     rc = main(["eval", str(inp), "--metrics", "faithfulness,nope"])
     assert rc == 1
     assert "unknown metrics" in capsys.readouterr().err
+
+
+def test_cli_workers_keep_output_order(tmp_path, capsys, monkeypatch):
+    from evalprobe import EvalResult, MetricScore
+
+    inp = tmp_path / "in.jsonl"
+    inp.write_text("".join(f'{{"question": "q{i}", "answer": "a"}}\n' for i in range(6)))
+    out = tmp_path / "out.jsonl"
+
+    def fake_evaluate(sample, metrics=None, model=None):
+        return EvalResult(sample=sample, scores=[MetricScore(name="faithfulness", score=1.0)])
+
+    monkeypatch.setattr(importlib.import_module("evalprobe.evaluate"), "evaluate", fake_evaluate)
+    assert main(["eval", str(inp), "-o", str(out), "--workers", "3"]) == 0
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [r["sample"]["question"] for r in rows] == [f"q{i}" for i in range(6)]
+
+
+def test_cli_rejects_zero_workers(tmp_path, capsys):
+    inp = tmp_path / "in.jsonl"
+    inp.write_text('{"question": "q", "answer": "a"}\n')
+    assert main(["eval", str(inp), "--workers", "0"]) == 1
+    assert "--workers" in capsys.readouterr().err
