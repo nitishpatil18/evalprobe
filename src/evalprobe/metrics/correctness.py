@@ -55,7 +55,7 @@ def answer_correctness(
     if not sample.ground_truth:
         return MetricScore(
             name="answer_correctness",
-            score=0.0,
+            score=None,
             details={"error": "ground_truth is required for correctness"},
         )
 
@@ -76,7 +76,7 @@ def answer_correctness(
     if tp + fp + fn == 0:
         return MetricScore(
             name="answer_correctness",
-            score=0.0,
+            score=None,
             details={"error": "no facts classified"},
         )
 

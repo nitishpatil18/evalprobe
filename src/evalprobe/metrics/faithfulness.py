@@ -56,7 +56,7 @@ def faithfulness(sample: EvalSample, model: str = DEFAULT_MODEL) -> MetricScore:
     if not sample.contexts:
         return MetricScore(
             name="faithfulness",
-            score=0.0,
+            score=None,
             details={"error": "no contexts provided"},
         )
 
@@ -73,7 +73,7 @@ def faithfulness(sample: EvalSample, model: str = DEFAULT_MODEL) -> MetricScore:
     if not claims:
         return MetricScore(
             name="faithfulness",
-            score=0.0,
+            score=None,
             details={"error": "no claims extracted from answer"},
         )
 

@@ -22,14 +22,22 @@ def evaluate(
 
     Args:
         sample: The EvalSample to score.
-        metrics: List of metric names. Defaults to all available metrics.
-            Note: 'answer_correctness' requires sample.ground_truth.
+        metrics: List of metric names. Defaults to every metric that applies
+            to the sample: 'answer_correctness' is left out when the sample
+            has no ground_truth. If you request it explicitly without a
+            ground_truth, its score is None.
         model: LLM model name in litellm format.
 
     Returns:
         EvalResult with one MetricScore per requested metric.
     """
-    metric_names = metrics or list(METRIC_REGISTRY.keys())
+    if metrics:
+        metric_names = list(metrics)
+    else:
+        metric_names = [
+            m for m in METRIC_REGISTRY
+            if m != "answer_correctness" or sample.ground_truth
+        ]
 
     unknown = [m for m in metric_names if m not in METRIC_REGISTRY]
     if unknown:

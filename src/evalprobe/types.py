@@ -12,9 +12,14 @@ class EvalSample(BaseModel):
 
 
 class MetricScore(BaseModel):
-    """Score from a single metric."""
+    """Score from a single metric.
+
+    score is None when the metric could not be computed for this sample
+    (for example answer_correctness without a ground_truth). details["error"]
+    says why. A None score is never the same thing as a score of 0.0.
+    """
     name: str
-    score: float
+    score: Optional[float] = None
     details: dict = Field(default_factory=dict)
 
 

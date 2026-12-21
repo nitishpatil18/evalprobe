@@ -34,3 +34,11 @@ def test_evalresult_serializes():
     blob = r.model_dump_json()
     assert "faithfulness" in blob
     assert '"score":1.0' in blob
+
+
+def test_metric_score_can_be_none():
+    m = MetricScore(name="answer_correctness", details={"error": "no ground_truth"})
+    assert m.score is None
+    assert '"score":null' in EvalResult(
+        sample=EvalSample(question="q", answer="a"), scores=[m]
+    ).model_dump_json()

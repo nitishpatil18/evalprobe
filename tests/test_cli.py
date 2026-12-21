@@ -49,3 +49,30 @@ def test_cli_missing_file_returns_error(capsys, tmp_path):
     assert rc == 1
     err = capsys.readouterr().err
     assert "not found" in err
+
+
+def test_cli_skips_none_scores_in_means(tmp_path, capsys, monkeypatch):
+    from evalprobe import EvalResult, EvalSample, MetricScore
+    import evalprobe.cli as cli
+
+    inp = tmp_path / "in.jsonl"
+    inp.write_text(
+        '{"question": "q1", "answer": "a1"}\n'
+        '{"question": "q2", "answer": "a2"}\n'
+    )
+    out = tmp_path / "out.jsonl"
+
+    def fake_evaluate(sample, metrics=None, model=None):
+        return EvalResult(sample=sample, scores=[
+            MetricScore(name="faithfulness", score=1.0),
+            MetricScore(name="answer_correctness", details={"error": "no ground_truth"}),
+        ])
+
+    monkeypatch.setattr(cli, "evaluate", fake_evaluate)
+    rc = cli.main(["eval", str(inp), "-o", str(out)])
+    err = capsys.readouterr().err
+    assert rc == 0
+    assert "faithfulness" in err and "mean = 1.000" in err
+    assert "answer_correctness" in err and "not computed for 2 sample(s)" in err
+    assert "answer_correctness            mean" not in err
+    assert len(out.read_text().strip().splitlines()) == 2

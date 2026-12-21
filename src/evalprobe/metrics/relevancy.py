@@ -1,18 +1,9 @@
 """Answer relevancy: how well the answer addresses the question."""
-from pydantic import BaseModel, Field
+import warnings
+from pydantic import BaseModel
 from ..types import EvalSample, MetricScore
 from ..llm import call_json, DEFAULT_MODEL
 
-
-REVERSE_QUESTION_PROMPT = """Given an answer, generate {n} questions that this answer
-could plausibly be a response to. The questions should be diverse but all should
-be questions the answer actually addresses.
-
-Answer: {answer}
-
-Return ONLY valid JSON in this exact format:
-{{"questions": ["question 1", "question 2", "..."]}}
-"""
 
 SCORE_ALIGNMENT_PROMPT = """Score how well the candidate answer addresses the original question.
 
@@ -28,10 +19,6 @@ Return ONLY valid JSON in this exact format:
 """
 
 
-class _ReverseQuestions(BaseModel):
-    questions: list[str] = Field(default_factory=list)
-
-
 class _AlignmentScore(BaseModel):
     score: float
     reason: str = ""
@@ -40,21 +27,32 @@ class _AlignmentScore(BaseModel):
 def answer_relevancy(
     sample: EvalSample,
     model: str = DEFAULT_MODEL,
-    n_questions: int = 3,
+    n_questions: int | None = None,
 ) -> MetricScore:
     """Answer relevancy: how directly the answer addresses the question.
 
     Score in [0.0, 1.0]. Higher means the answer is more on-topic.
     Low scores indicate evasive, partial, or off-topic answers.
 
+    One LLM call judges the answer against the original question.
+
     Args:
         sample: An EvalSample with question and answer.
         model: LLM model name in litellm format.
-        n_questions: How many reverse questions to generate (more = stabler score, more cost).
+        n_questions: Deprecated and ignored. Earlier versions generated
+            reverse questions that never fed into the score.
 
     Returns:
-        MetricScore with the relevancy score and per-question details.
+        MetricScore with the relevancy score and the judge's reason.
     """
+    if n_questions is not None:
+        warnings.warn(
+            "n_questions is deprecated and ignored: the score comes from one "
+            "direct LLM judgment.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+
     if not sample.answer.strip():
         return MetricScore(
             name="answer_relevancy",
@@ -62,25 +60,6 @@ def answer_relevancy(
             details={"error": "empty answer"},
         )
 
-    # Step 1: generate questions the answer could respond to.
-    rev = call_json(
-        REVERSE_QUESTION_PROMPT.format(n=n_questions, answer=sample.answer),
-        _ReverseQuestions,
-        model=model,
-    )
-    candidate_questions = [q.strip() for q in rev.questions if q.strip()]
-
-    if not candidate_questions:
-        return MetricScore(
-            name="answer_relevancy",
-            score=0.0,
-            details={"error": "could not generate candidate questions"},
-        )
-
-    # Step 2: for each candidate question, score how well the answer
-    # also addresses the ORIGINAL question.
-    # We invert the typical ragas approach: instead of embedding-cos-sim,
-    # we ask the LLM to score alignment directly. Cheaper, more interpretable.
     alignment = call_json(
         SCORE_ALIGNMENT_PROMPT.format(
             question=sample.question, answer=sample.answer
@@ -95,8 +74,5 @@ def answer_relevancy(
     return MetricScore(
         name="answer_relevancy",
         score=score,
-        details={
-            "reason": alignment.reason,
-            "candidate_questions": candidate_questions,
-        },
+        details={"reason": alignment.reason},
     )

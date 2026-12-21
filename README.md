@@ -71,6 +71,8 @@ You get a per-metric mean summary on stderr and full per-sample results in `resu
 
 All three return scores in `[0.0, 1.0]`. Higher is better.
 
+If a metric can't be computed for a sample (for example `answer_correctness` without `ground_truth`), its score is `None`, not `0.0`, and the CLI leaves it out of the means. `evaluate()` skips `answer_correctness` by default for samples without a `ground_truth`.
+
 ## Any LLM, any provider
 
 evalprobe uses [litellm](https://github.com/BerriAI/litellm) under the hood, so any model name litellm understands works:

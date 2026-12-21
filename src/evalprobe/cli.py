@@ -28,7 +28,10 @@ def _load_samples(path: Path) -> list[EvalSample]:
     return samples
 
 
-def _format_summary(all_scores: dict[str, list[float]]) -> str:
+def _format_summary(
+    all_scores: dict[str, list[float]],
+    skipped: dict[str, int] | None = None,
+) -> str:
     """Format a summary table of mean scores per metric."""
     lines = ["", "Summary:"]
     for name, scores in all_scores.items():
@@ -36,6 +39,8 @@ def _format_summary(all_scores: dict[str, list[float]]) -> str:
             continue
         mean = sum(scores) / len(scores)
         lines.append(f"  {name:<22} mean = {mean:.3f}  (n={len(scores)})")
+    for name, count in (skipped or {}).items():
+        lines.append(f"  {name:<22} not computed for {count} sample(s)")
     return "\n".join(lines)
 
 
@@ -108,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         all_scores: dict[str, list[float]] = {}
+        skipped: dict[str, int] = {}
         try:
             for i, sample in enumerate(samples, start=1):
                 print(f"[{i}/{len(samples)}] evaluating...", file=sys.stderr)
@@ -120,6 +126,11 @@ def main(argv: list[str] | None = None) -> int:
                     continue
 
                 for s in result.scores:
+                    if s.score is None:
+                        skipped[s.name] = skipped.get(s.name, 0) + 1
+                        reason = s.details.get("error", "not computable")
+                        print(f"  {s.name}: n/a ({reason})", file=sys.stderr)
+                        continue
                     all_scores.setdefault(s.name, []).append(s.score)
                     print(f"  {s.name}: {s.score:.3f}", file=sys.stderr)
 
@@ -129,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output:
                 out_handle.close()
 
-        print(_format_summary(all_scores), file=sys.stderr)
+        print(_format_summary(all_scores, skipped), file=sys.stderr)
         return 0
 
     return 1

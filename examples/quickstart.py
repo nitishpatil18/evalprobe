@@ -21,7 +21,8 @@ sample = EvalSample(
 result = evaluate(sample, model="groq/llama-3.3-70b-versatile")
 
 for score in result.scores:
-    print(f"\n{score.name}: {score.score:.2f}")
+    value = "n/a" if score.score is None else f"{score.score:.2f}"
+    print(f"\n{score.name}: {value}")
     print("details:")
     for k, v in score.details.items():
         if k == "verifications":
