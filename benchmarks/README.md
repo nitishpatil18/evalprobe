@@ -7,7 +7,7 @@
 - **answer_relevancy** (16): label 1 = answers the question, label 0 = off topic, evasive, a refusal, or answers a neighbouring question.
 
 ```bash
-uv run python benchmarks/run_benchmark.py --model groq/llama-3.3-70b-versatile --workers 4
+uv run python benchmarks/run_benchmark.py --model groq/openai/gpt-oss-120b --workers 4
 ```
 
 It prints AUROC (threshold-free) plus accuracy at fixed thresholds chosen in advance, and lists every case where the metric disagrees with the label. The judge model matters a lot, so always report the model with the numbers.

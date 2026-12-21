@@ -48,7 +48,7 @@ def faithfulness(sample: EvalSample, model: str = DEFAULT_MODEL) -> MetricScore:
     Args:
         sample: An EvalSample with question, answer, and contexts.
         model: LLM model name in litellm format (e.g. "gpt-4o-mini",
-            "groq/llama-3.3-70b-versatile").
+            "groq/openai/gpt-oss-120b").
 
     Returns:
         MetricScore with the faithfulness score and per-claim details.

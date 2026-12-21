@@ -7,7 +7,7 @@ For each metric it reports how well the score separates good answers
   - accuracy / recall at a fixed threshold chosen up front (not tuned).
 
 usage:
-  python benchmarks/run_benchmark.py --model groq/llama-3.3-70b-versatile --workers 4
+  python benchmarks/run_benchmark.py --model groq/openai/gpt-oss-120b --workers 4
 """
 import argparse
 import json

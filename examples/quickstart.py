@@ -18,7 +18,7 @@ sample = EvalSample(
     ),
 )
 
-result = evaluate(sample, model="groq/llama-3.3-70b-versatile")
+result = evaluate(sample, model="groq/openai/gpt-oss-120b")
 
 for score in result.scores:
     value = "n/a" if score.score is None else f"{score.score:.2f}"

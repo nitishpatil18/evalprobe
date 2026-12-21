@@ -92,7 +92,7 @@ evalprobe uses [litellm](https://github.com/BerriAI/litellm) under the hood, so 
 
 ```python
 evaluate(sample, model="gpt-4o-mini")
-evaluate(sample, model="groq/llama-3.3-70b-versatile")
+evaluate(sample, model="groq/openai/gpt-oss-120b")
 evaluate(sample, model="anthropic/claude-3-5-sonnet-latest")
 evaluate(sample, model="ollama/llama3.1")
 ```
