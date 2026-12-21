@@ -107,6 +107,19 @@ Set the corresponding `OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, etc
 - a CLI that records failed samples instead of dropping them
 - a small [hand-labelled benchmark](benchmarks/) so you can check the metrics against a human, or run it with your own judge model
 
+## Measured against human labels
+
+52 hand-written cases ([benchmarks/](benchmarks/)), judge model `groq/qwen/qwen3.8-27b`, thresholds fixed before the run.
+
+| metric | cases | AUROC | accuracy | good kept | bad caught |
+|---|--:|--:|--:|--:|--:|
+| faithfulness | 20 | 1.00 | 1.00 | 1.00 | 1.00 |
+| answer_correctness | 16 | 1.00 | 0.94 | 0.88 | 1.00 |
+| answer_relevancy | 16 | not run yet | | | |
+
+- the one miss: a correct answer with extra true detail scored 0.67 on `answer_correctness`, below the 0.75 threshold. the metric penalises detail the reference does not contain
+- small set, one judge model, written by the library author. read it as a sanity check, not a leaderboard. run `benchmarks/run_benchmark.py` with your own judge to see how it behaves for you
+
 ## Status
 
 Alpha. The API may still change.

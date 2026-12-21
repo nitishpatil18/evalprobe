@@ -64,6 +64,7 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default="gpt-4o-mini")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--rpm", type=float, default=0, help="max LLM requests per minute (0 = no limit). use it to stay under a provider limit")
+    ap.add_argument("--only", nargs="+", choices=list(THRESHOLDS), help="run just these metrics (default: all three)")
     ap.add_argument("--cases", type=Path, default=HERE / "cases.jsonl")
     ap.add_argument("--output", type=Path, default=None, help="where to write per-case results (json)")
     args = ap.parse_args(argv)
@@ -74,6 +75,8 @@ def main(argv=None) -> int:
     per_case = []
     summaries = {}
     for metric, threshold in THRESHOLDS.items():
+        if args.only and metric not in args.only:
+            continue
         subset = [c for c in cases if c["metric"] == metric]
         samples = [
             EvalSample(question=c["question"], answer=c["answer"], contexts=c["contexts"], ground_truth=c["ground_truth"])
