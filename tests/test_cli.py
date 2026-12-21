@@ -76,3 +76,41 @@ def test_cli_skips_none_scores_in_means(tmp_path, capsys, monkeypatch):
     assert "answer_correctness" in err and "not computed for 2 sample(s)" in err
     assert "answer_correctness            mean" not in err
     assert len(out.read_text().strip().splitlines()) == 2
+
+
+def test_cli_writes_failed_samples_and_exits_2(tmp_path, capsys, monkeypatch):
+    import json
+    from evalprobe import EvalResult, LLMError, MetricScore
+    import evalprobe.cli as cli
+
+    inp = tmp_path / "in.jsonl"
+    inp.write_text(
+        '{"question": "good", "answer": "a"}\n'
+        '{"question": "bad", "answer": "a"}\n'
+    )
+    out = tmp_path / "out.jsonl"
+
+    def fake_evaluate(sample, metrics=None, model=None):
+        if sample.question == "bad":
+            raise LLMError("rate limited after retries")
+        return EvalResult(sample=sample, scores=[MetricScore(name="faithfulness", score=1.0)])
+
+    monkeypatch.setattr(cli, "evaluate", fake_evaluate)
+    rc = cli.main(["eval", str(inp), "-o", str(out)])
+    err = capsys.readouterr().err
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+
+    assert rc == 2
+    assert len(rows) == 2  # the failed sample is not silently dropped
+    assert rows[0]["error"] is None and rows[0]["scores"]
+    assert rows[1]["scores"] == [] and "rate limited" in rows[1]["error"]
+    assert "1 sample(s) failed" in err
+    assert "faithfulness" in err and "mean = 1.000" in err
+
+
+def test_cli_unknown_metric_is_a_clean_error(tmp_path, capsys):
+    inp = tmp_path / "in.jsonl"
+    inp.write_text('{"question": "q", "answer": "a"}\n')
+    rc = main(["eval", str(inp), "--metrics", "faithfulness,nope"])
+    assert rc == 1
+    assert "unknown metrics" in capsys.readouterr().err

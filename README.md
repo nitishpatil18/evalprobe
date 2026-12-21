@@ -61,7 +61,7 @@ Each line of `samples.jsonl` is one sample:
 {"question": "...", "answer": "...", "contexts": ["..."], "ground_truth": "..."}
 ```
 
-You get a per-metric mean summary on stderr and full per-sample results in `results.jsonl`.
+You get a per-metric mean summary on stderr and full per-sample results in `results.jsonl`. A sample whose LLM call fails (after retries) is still written, with an `error` field and no scores, and the CLI exits with code 2 so scripts and CI notice.
 
 ## The metrics
 

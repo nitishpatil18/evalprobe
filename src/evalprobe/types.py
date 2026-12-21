@@ -24,6 +24,11 @@ class MetricScore(BaseModel):
 
 
 class EvalResult(BaseModel):
-    """Full evaluation result for one sample."""
+    """Full evaluation result for one sample.
+
+    error is set (and scores is empty) when the sample could not be
+    evaluated at all, for example because the LLM call failed.
+    """
     sample: EvalSample
     scores: list[MetricScore]
+    error: Optional[str] = None

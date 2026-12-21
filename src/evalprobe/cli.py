@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from .evaluate import evaluate, METRIC_REGISTRY
-from .types import EvalSample
+from .types import EvalResult, EvalSample
 from .llm import DEFAULT_MODEL, LLMError
 
 
@@ -31,6 +31,7 @@ def _load_samples(path: Path) -> list[EvalSample]:
 def _format_summary(
     all_scores: dict[str, list[float]],
     skipped: dict[str, int] | None = None,
+    failed: int = 0,
 ) -> str:
     """Format a summary table of mean scores per metric."""
     lines = ["", "Summary:"]
@@ -41,6 +42,8 @@ def _format_summary(
         lines.append(f"  {name:<22} mean = {mean:.3f}  (n={len(scores)})")
     for name, count in (skipped or {}).items():
         lines.append(f"  {name:<22} not computed for {count} sample(s)")
+    if failed:
+        lines.append(f"  {failed} sample(s) failed (see the error field in the output)")
     return "\n".join(lines)
 
 
@@ -106,6 +109,16 @@ def main(argv: list[str] | None = None) -> int:
             else None
         )
 
+        if metric_names:
+            unknown = [m for m in metric_names if m not in METRIC_REGISTRY]
+            if unknown:
+                print(
+                    f"Error: unknown metrics: {unknown}. "
+                    f"Available: {list(METRIC_REGISTRY.keys())}",
+                    file=sys.stderr,
+                )
+                return 1
+
         out_handle = (
             args.output.open("w", encoding="utf-8")
             if args.output
@@ -114,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
 
         all_scores: dict[str, list[float]] = {}
         skipped: dict[str, int] = {}
+        failed = 0
         try:
             for i, sample in enumerate(samples, start=1):
                 print(f"[{i}/{len(samples)}] evaluating...", file=sys.stderr)
@@ -123,6 +137,10 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 except LLMError as e:
                     print(f"  LLM error: {e}", file=sys.stderr)
+                    failed += 1
+                    result = EvalResult(sample=sample, scores=[], error=str(e))
+                    out_handle.write(result.model_dump_json() + "\n")
+                    out_handle.flush()
                     continue
 
                 for s in result.scores:
@@ -140,8 +158,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.output:
                 out_handle.close()
 
-        print(_format_summary(all_scores, skipped), file=sys.stderr)
-        return 0
+        print(_format_summary(all_scores, skipped, failed), file=sys.stderr)
+        return 2 if failed else 0
 
     return 1
 

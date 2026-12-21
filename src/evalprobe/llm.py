@@ -7,11 +7,35 @@ from pydantic import BaseModel
 T = TypeVar("T", bound=BaseModel)
 
 DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_RETRIES = 3
 
 
 class LLMError(Exception):
     """Raised when LLM call or parsing fails."""
     pass
+
+
+def _extract_json(content: str):
+    """Parse a JSON object out of an LLM reply.
+
+    Handles the usual ways models wrap JSON: markdown code fences and a
+    sentence of prose before or after the object. Raises json.JSONDecodeError
+    if no JSON object can be found.
+    """
+    text = content.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        lines = lines[1:]  # drop the opening fence, e.g. ```json
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start != -1 and end > start:
+            return json.loads(text[start:end + 1])
+        raise
 
 
 def call_json(
@@ -22,8 +46,10 @@ def call_json(
 ) -> T:
     """Call LLM and parse response as a pydantic model.
 
-    Uses JSON mode where supported. Raises LLMError with clear messages
-    on failure (which is what ragas often fails to do).
+    Asks for JSON mode and silently drops it for providers that do not
+    support it (the prompts also demand JSON, and parsing tolerates code
+    fences and surrounding prose). Transient API errors such as rate limits
+    are retried. Raises LLMError with a clear message on failure.
     """
     try:
         response = litellm.completion(
@@ -31,6 +57,8 @@ def call_json(
             messages=[{"role": "user", "content": prompt}],
             temperature=temperature,
             response_format={"type": "json_object"},
+            drop_params=True,
+            num_retries=DEFAULT_RETRIES,
         )
     except Exception as e:
         raise LLMError(f"LLM call failed for model '{model}': {e}") from e
@@ -40,7 +68,7 @@ def call_json(
         raise LLMError(f"LLM returned empty content. Model: {model}")
 
     try:
-        data = json.loads(content)
+        data = _extract_json(content)
     except json.JSONDecodeError as e:
         raise LLMError(
             f"Could not parse JSON from LLM. First 500 chars: {content[:500]}"
